@@ -22,6 +22,23 @@ void main() {
     expect(metadata.toString(), isNot(contains('private')));
   });
 
+  test('only complete VM frames can contribute source locations', () {
+    final metadata = SafeDiagnostics.errorMetadata(
+      Exception('ignored'),
+      StackTrace.fromString('#0 f (file:///private/SECRET.dart:20:3)\n'
+          '#1 f (https://example.com/dart:async/SECRET.dart:20:3)\n'
+          'message package:Kelivo/SECRET.dart:1:2\n'
+          '#2 f (dart:20:3)\n'
+          '#3 f (package:Kelivo/main.dart:7:8) trailing SECRET\n'
+          '#4 f (dart:async/zone.dart:9:10)\n'
+          '#5 f (package:Kelivo/main.dart:11:12)'),
+    );
+    expect(metadata['frames'], [
+      'dart:async/zone.dart:9:10', 'package:Kelivo/main.dart:11:12',
+    ]);
+    expect(metadata.toString(), isNot(contains('SECRET')));
+  });
+
   test('stack output is bounded to 24 source frames', () {
     final stack = StackTrace.fromString(List.filled(
       200, '#0 f (package:Kelivo/main.dart:10:2)',

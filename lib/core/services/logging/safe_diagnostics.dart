@@ -67,10 +67,13 @@ class SafeDiagnostics extends WidgetsBindingObserver {
   /// arbitrary chat content, custom tokens, filesystem paths, or server bodies.
   static Map<String, Object> errorMetadata(Object error, StackTrace? stack) {
     final type = error.runtimeType.toString();
+    // Match complete VM stack frames, not arbitrary URI-like substrings.
+    // In particular, the suffix of SECRET.dart:20:3 is not a dart: URI.
     final frames = RegExp(
-      r'(?:package:[A-Za-z_][A-Za-z0-9_]*/[A-Za-z0-9_./-]+\.dart|dart:[A-Za-z0-9_./-]+):[0-9]+(?::[0-9]+)?',
+      r'^[ \t]*#[0-9]+[ \t]+[^\r\n]*?\(((?:package:[A-Za-z_][A-Za-z0-9_]*/[A-Za-z0-9_./-]+\.dart|dart:[A-Za-z_][A-Za-z0-9_./-]*):[0-9]+(?::[0-9]+)?)\)[ \t]*$',
+      multiLine: true,
     ).allMatches(stack?.toString() ?? '').take(24)
-        .map((m) => m.group(0)!).toList();
+        .map((m) => m.group(1)!).toList();
     return {'error_type': RegExp(r'^[A-Za-z_][A-Za-z0-9_<>?, ]{0,100}$')
         .hasMatch(type) ? type : 'Exception', 'frames': frames};
   }
