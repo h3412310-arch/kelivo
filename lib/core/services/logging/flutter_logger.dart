@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../utils/app_directories.dart';
 import 'log_redactor.dart';
+import 'safe_diagnostics.dart';
 
 class FlutterLogger {
   FlutterLogger._();
@@ -18,6 +19,7 @@ class FlutterLogger {
   static bool _writeErrorReported = false;
 
   static Future<void> setEnabled(bool v) async {
+    if (SafeDiagnostics.enabled) v = false;
     if (_enabled == v) return;
     _enabled = v;
     if (!v) {

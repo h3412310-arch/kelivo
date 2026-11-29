@@ -4,6 +4,7 @@ import 'dart:io';
 
 import '../../../utils/app_directories.dart';
 import '../logging/log_payload_elider.dart';
+import '../logging/safe_diagnostics.dart';
 
 class RequestLogger {
   RequestLogger._();
@@ -25,6 +26,7 @@ class RequestLogger {
   static int nextRequestId() => ++_nextRequestId;
 
   static Future<void> setEnabled(bool v) {
+    if (SafeDiagnostics.enabled) v = false;
     if (_enabled == v) return v ? Future.value() : _writeQueue;
     _enabled = v;
     if (v) {

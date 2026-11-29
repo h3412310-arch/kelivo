@@ -2,6 +2,7 @@ import '../request_history_context.dart';
 import 'dart:async';
 
 import '../../../../utils/mcp_structured_image.dart';
+import '../../logging/safe_diagnostics.dart';
 import '../../../models/token_usage.dart';
 import '../chat_api_helpers.dart';
 import '../stream/stream_chunk.dart';
@@ -209,11 +210,20 @@ Future<ExecutedClientTool> _executeClientTool(
   EmitToolCall call,
   ToolCallHandler onToolCall,
 ) async {
-  final raw = await onToolCall(call.name, call.arguments, toolCallId: call.id);
-  final parsed = ClientToolResult.fromHandler(raw);
-  return ExecutedClientTool(
-    call: call,
-    content: parsed.content,
-    metadata: parsed.metadata,
-  );
+  final clock = Stopwatch()..start();
+  try {
+    final raw = await onToolCall(call.name, call.arguments, toolCallId: call.id);
+    final parsed = ClientToolResult.fromHandler(raw);
+    SafeDiagnostics.toolResult(parsed.metadata?['isError'] == true,
+        clock.elapsedMilliseconds);
+    return ExecutedClientTool(
+      call: call,
+      content: parsed.content,
+      metadata: parsed.metadata,
+    );
+  } catch (error, stack) {
+    SafeDiagnostics.failure('tool_error', error, stack);
+    SafeDiagnostics.toolResult(true, clock.elapsedMilliseconds);
+    rethrow;
+  }
 }

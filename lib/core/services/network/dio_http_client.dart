@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 import 'package:socks5_proxy/socks_client.dart' as socks;
 
 import '../logging/log_redactor.dart';
+import '../logging/safe_diagnostics.dart';
 import 'provider_http_exception.dart';
 import 'request_logger.dart';
 import 'media_http_log.dart';
@@ -182,6 +183,8 @@ class DioHttpClient extends http.BaseClient {
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     final reqId = RequestLogger.nextRequestId();
+    final diagnosticId = SafeDiagnostics.requestStarted();
+    final diagnosticClock = Stopwatch()..start();
     final uri = request.url;
     final method = request.method.toUpperCase();
 
@@ -208,7 +211,11 @@ class DioHttpClient extends http.BaseClient {
     final Uint8List bodyBytes;
     try {
       bodyBytes = await request.finalize().toBytes();
-    } catch (error) {
+    } catch (error, stack) {
+      SafeDiagnostics.failure('request_error', error, stack);
+      SafeDiagnostics.requestFinished(
+        diagnosticId, diagnosticClock.elapsedMilliseconds, 'error',
+      );
       if (logged) {
         RequestLogger.logLine(
           '[RES $reqId] error=${RequestLogger.escape(errorText(error))}',
@@ -281,6 +288,9 @@ class DioHttpClient extends http.BaseClient {
         _cancelToken,
       );
       final statusCode = resp.statusCode;
+      SafeDiagnostics.requestStatus(
+        diagnosticId, statusCode, diagnosticClock.elapsedMilliseconds,
+      );
       final headers = <String, String>{};
       resp.headers.forEach((name, values) {
         if (values.isEmpty) return;
@@ -377,6 +387,10 @@ class DioHttpClient extends http.BaseClient {
             controller.add(chunk);
           },
           onError: (Object error, StackTrace stack) {
+            SafeDiagnostics.failure('request_error', error, stack);
+            SafeDiagnostics.requestFinished(
+              diagnosticId, diagnosticClock.elapsedMilliseconds, 'error',
+            );
             responseState.finished = true;
             finishLog(complete: false);
             if (logged && RequestLogger.enabled) {
@@ -399,6 +413,9 @@ class DioHttpClient extends http.BaseClient {
             unawaited(controller.close());
           },
           onDone: () {
+            SafeDiagnostics.requestFinished(
+              diagnosticId, diagnosticClock.elapsedMilliseconds, 'complete',
+            );
             responseState.finished = true;
             finishLog(complete: true);
             if (logged && RequestLogger.enabled) {
@@ -412,6 +429,11 @@ class DioHttpClient extends http.BaseClient {
       controller.onPause = () => responseState.subscription?.pause();
       controller.onResume = () => responseState.subscription?.resume();
       controller.onCancel = () async {
+        if (!responseState.finished) {
+          SafeDiagnostics.requestFinished(
+            diagnosticId, diagnosticClock.elapsedMilliseconds, 'cancelled',
+          );
+        }
         if (media && logged && !responseState.finished) {
           RequestLogger.logLine('[RES $reqId] done');
         }
@@ -458,7 +480,12 @@ class DioHttpClient extends http.BaseClient {
       // Logging may read an error body before send returns. Keep its response
       // metadata instead of wrapping it as an unclassified transport failure.
       rethrow;
-    } on DioException catch (e) {
+    } on DioException catch (e, stack) {
+      SafeDiagnostics.failure('request_error', e, stack);
+      SafeDiagnostics.requestFinished(
+        diagnosticId, diagnosticClock.elapsedMilliseconds,
+        e.type == DioExceptionType.cancel ? 'cancelled' : 'error',
+      );
       if (logged && RequestLogger.enabled) {
         RequestLogger.logLine(
           '[RES $reqId] dio_error=${RequestLogger.escape(media ? errorText(e) : LogRedactor.redactText(RequestLogger.elidePayloads(e.toString())))}',
@@ -475,7 +502,11 @@ class DioHttpClient extends http.BaseClient {
         }
       }
       throw TransportClientException(e, uri);
-    } catch (e) {
+    } catch (e, stack) {
+      SafeDiagnostics.failure('request_error', e, stack);
+      SafeDiagnostics.requestFinished(
+        diagnosticId, diagnosticClock.elapsedMilliseconds, 'error',
+      );
       if (logged && RequestLogger.enabled) {
         RequestLogger.logLine(
           '[RES $reqId] error=${RequestLogger.escape(errorText(e))}',

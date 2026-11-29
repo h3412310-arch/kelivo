@@ -4,6 +4,7 @@ import 'dart:io';
 
 import '../../../utils/app_directories.dart';
 import 'context_log_models.dart';
+import 'safe_diagnostics.dart';
 
 class ContextLogger {
   ContextLogger._();
@@ -16,6 +17,7 @@ class ContextLogger {
   static bool _writeErrorReported = false;
 
   static Future<void> setEnabled(bool v) async {
+    if (SafeDiagnostics.enabled) v = false;
     if (_enabled == v) return;
     if (!v) {
       // Drain writes queued while still enabled before flipping the flag;

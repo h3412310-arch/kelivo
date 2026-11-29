@@ -18,6 +18,7 @@ import '../../../shared/widgets/snackbar.dart';
 import '../../../utils/app_directories.dart';
 import '../../../core/providers/settings_provider.dart';
 import '../../../core/models/world_book.dart';
+import '../../../core/services/logging/safe_diagnostics.dart';
 import '../../../core/services/logging/context_log_models.dart';
 import '../../../core/services/logging/context_log_tail_reader.dart';
 import '../../../core/services/logging/log_payload_elider.dart';
@@ -59,7 +60,8 @@ class _LogViewerPageState extends State<LogViewerPage>
     _tab = TabController(
       length: 3,
       vsync: this,
-      initialIndex: widget.initialTab.clamp(0, 2),
+      initialIndex: SafeDiagnostics.enabled
+          ? LogViewerPage.appTab : widget.initialTab.clamp(0, 2),
     );
     _loadLogFiles();
   }
@@ -87,6 +89,11 @@ class _LogViewerPageState extends State<LogViewerPage>
         final contextFiles = <File>[];
         for (final f in all) {
           final name = p.basename(f.path).toLowerCase();
+          // Never offer historical full request/chat logs in diagnostic builds.
+          if (SafeDiagnostics.enabled &&
+              name != SafeDiagnostics.fileName &&
+              name != '${SafeDiagnostics.fileName}.1.txt' &&
+              name != '${SafeDiagnostics.fileName}.2.txt') continue;
           if (name.startsWith('context_logs')) {
             contextFiles.add(f);
           } else if (name.startsWith('flutter_logs')) {

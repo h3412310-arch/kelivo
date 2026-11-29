@@ -1,0 +1,76 @@
+name: Redacted diagnostics unsigned iOS
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/diagnostics-ios.yml'
+      - 'lib/**'
+      - 'test/safe_diagnostics_test.dart'
+permissions:
+  contents: read
+concurrency:
+  group: diagnostics-ios-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.6'
+          channel: stable
+          cache: true
+      - name: Configure Flutter and empty fallback (no credentials)
+        run: |
+          flutter config --no-enable-swift-package-manager
+          mkdir -p lib/secrets
+          printf "const String siliconflowFallbackKey = '';\n" > lib/secrets/fallback.dart
+          flutter pub get
+      - name: Analyze diagnostic changes
+        run: >-
+          flutter analyze --no-fatal-infos --no-fatal-warnings
+          lib/core/services/logging/safe_diagnostics.dart
+          lib/core/services/logging/flutter_logger.dart
+          lib/core/services/logging/context_logger.dart
+          lib/core/services/network/request_logger.dart
+          lib/core/services/network/dio_http_client.dart
+          lib/core/services/api/generation/tool_loop_runner.dart
+          lib/features/settings/pages/log_viewer_page.dart
+          lib/main.dart
+          test/safe_diagnostics_test.dart
+      - name: Privacy regression tests
+        run: flutter test --dart-define=KELIVO_SAFE_DIAGNOSTICS=true test/safe_diagnostics_test.dart
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ios/sandbox/build
+            ios/sandbox/resources/alpine-rootfs.zip
+            ios/sandbox/resources/libvdso.so.elf
+          key: ${{ runner.os }}-${{ runner.arch }}-ish-sandbox-${{ hashFiles('ios/sandbox/build_ish.sh', 'ios/sandbox/ensure_artifacts.sh', 'ios/sandbox/patches/*.patch', 'ios/sandbox/prepare_alpine_rootfs.sh', 'ios/sandbox/resources/VERSION') }}
+      - name: Prepare embedded iSH sandbox
+        run: |
+          brew install meson ninja llvm lld libarchive
+          ios/sandbox/ensure_artifacts.sh
+      - name: Build unsigned diagnostics IPA
+        run: |
+          flutter build ios --release --no-codesign --dart-define=KELIVO_SAFE_DIAGNOSTICS=true
+          mkdir -p build/ios/iphoneos/Payload
+          cp -R build/ios/iphoneos/Runner.app build/ios/iphoneos/Payload/
+          cd build/ios/iphoneos
+          /usr/bin/zip -qry ../../../Kelivo-diagnostics-unsigned.ipa Payload
+      - name: Verify package and record provenance
+        run: |
+          unzip -t Kelivo-diagnostics-unsigned.ipa
+          shasum -a 256 Kelivo-diagnostics-unsigned.ipa > SHA256SUMS.txt
+          printf 'commit=%s\nrun=%s\nunsigned=true\ndiagnostics=allowlist-v1\n' "$GITHUB_SHA" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > BUILD-INFO.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kelivo-diagnostics-unsigned-iOS
+          path: |
+            Kelivo-diagnostics-unsigned.ipa
+            SHA256SUMS.txt
+            BUILD-INFO.txt
+          if-no-files-found: error
+          retention-days: 7

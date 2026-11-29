@@ -97,6 +97,7 @@ import 'core/services/backup/restore_startup_gate.dart';
 import 'core/services/backup/restore_receipt.dart';
 import 'core/services/mcp/mcp_tool_service.dart';
 import 'core/services/logging/flutter_logger.dart';
+import 'core/services/logging/safe_diagnostics.dart';
 import 'features/home/services/ask_user_interaction_service.dart';
 import 'features/home/services/tool_approval_service.dart';
 import 'utils/app_directories.dart';
@@ -238,6 +239,7 @@ Future<void> main(List<String> arguments) async {
     () async {
       try {
         WidgetsFlutterBinding.ensureInitialized();
+        SafeDiagnostics.install();
         // Balance polling follows the badge's visibility after each frame.
         VisibilityDetectorController.instance.updateInterval = Duration.zero;
         await DesktopStartupService.prepareLaunch(arguments);
@@ -567,6 +569,7 @@ Future<void> main(List<String> arguments) async {
           ),
         );
       } catch (error, stackTrace) {
+        SafeDiagnostics.failure('startup_error', error, stackTrace);
         if (!DesktopStartupService.isDesktop) {
           Error.throwWithStackTrace(error, stackTrace);
         }
