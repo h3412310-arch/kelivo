@@ -52,6 +52,8 @@ jobs:
       - name: Prepare embedded iSH sandbox
         run: |
           brew install meson ninja llvm lld libarchive
+          # Xcode 16 SDK exposes the Darwin chdir spawn action with the _np suffix.
+          export CFLAGS="${CFLAGS:-} -Dposix_spawn_file_actions_addchdir=posix_spawn_file_actions_addchdir_np"
           ios/sandbox/ensure_artifacts.sh
       - name: Build unsigned diagnostics IPA
         run: |
