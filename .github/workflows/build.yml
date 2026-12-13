@@ -190,7 +190,9 @@ jobs:
 
       - name: 🧰 准备 iSH 沙箱产物
         run: |
-          brew install meson ninja llvm lld
+          brew install meson ninja llvm lld libarchive
+          export PKG_CONFIG_PATH="$(brew --prefix libarchive)/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+          pkg-config --modversion libarchive
           ios/sandbox/ensure_artifacts.sh
 
       - name: 🏗️ 构建 iOS (无签名)
